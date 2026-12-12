@@ -112,12 +112,9 @@ def test_render_shows_advice_section():
         "advice": advice.build(STATE, min_rr=1.5),
     }
     out = render(final)
-    assert "5) Saran entry" in out
-    assert "utama: BELI" in out
-    assert "alternatif: JUAL" in out
-    assert "searah tren" in out
-    assert "SL <code>" in out
-    assert "TP <code>" in out
+    assert "Saran entry" not in out
+    assert "utama: BELI" not in out
+    assert "alternatif: JUAL" not in out
 
 
 def test_render_hides_advice_when_missing():
@@ -146,6 +143,6 @@ def test_render_section_numbers_stay_sequential():
                    "streak_count": 2, "calls": []},
     }
     out = render(final)
-    assert "5) Saran entry" in out
-    assert "6) Timeframe otomatis" in out
-    assert "7) Ingatan" in out
+    assert "Saran entry" not in out
+    assert "5) Timeframe otomatis" in out
+    assert "6) Ingatan" in out

@@ -62,24 +62,13 @@ menambah tag `· auto-tf` di header. `/tf auto` menjelaskan mode ini; `/memory` 
 karena riwayat terikat TF eksplisit. Cron untuk TF auto memakai ritme `m15` (15 menit) dan
 target `m30/m15`.
 
-## Saran entry (BUY & SELL + SL/TP/RR)
+## Saran entry
 
-`src/forex_agents/advice.py:build()` selalu menghitung dua skenario lengkap, termasuk saat
-keputusan berakhir `NO_TRADE`, supaya trader tetap punya angka acuan. Semua level berasal dari
-struktur (swing high/low, zona kritis, `range_high/low`) + buffer `0.5 x ATR`, bukan karangan LLM.
-
-- `_nearest(values, price, side)` memilih level terdekat di sisi yang benar: di bawah harga untuk
-  BUY, di atas harga untuk SELL. Anchor yang lebih jauh dari `3 x ATR` dibuang supaya stop tidak
-  selebar 698 pips pada XAUUSD.
-- TP diambil dari zona lawan terdekat; bila RR-nya di bawah `min_rr`, TP digeser ke
-  `FALLBACK_RR = 2.0 x risk`.
-- Sisi yang searah `trend.bias` jadi `primary`, sisanya `alt`. Bias `range` → pilih RR terbesar.
-- `valid = rr >= min_rr and risk <= 3 x ATR`; `note` menjelaskan pelanggarannya.
-
-Blok `advice = {ok, bias, aligned, atr_pips, buffer, levels, primary, alt, buy, sell, min_rr}`
-dirender sebagai seksi `<b>5) Saran entry</b>` (nomor seksi bergeser otomatis bila mode scalp
-atau auto-tf aktif). Prompt decision node juga menerima ringkasannya dengan aturan: entry/SL/TP
-usulan LLM harus dalam `+/-1 ATR` dari angka saran.
+Entry, SL, dan TP hanya ditampilkan untuk keputusan BUY atau SELL yang lolos gerbang
+keputusan. Arah harus sesuai tren, validasi harus setuju, harga harus berada di area kritis,
+ATR harus tersedia, dan RR serta jarak stop harus memenuhi batas risiko. Mode scalp dan
+TF otomatis memiliki gerbang tambahan. Jika syarat gagal, keputusan menjadi `NO_TRADE`
+dan level entry dibersihkan. Kriteria ini tidak menjamin keuntungan.
 
 Indicators are computed deterministically (`indicators.py`) and the LLM only receives a compact
 numeric snapshot — it never sees raw candles and cannot invent prices. The decision node then

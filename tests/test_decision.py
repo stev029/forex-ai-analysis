@@ -20,7 +20,7 @@ def _state(**over) -> dict:
         "trend": {"bias": "bullish", "strength": "strong", "rationale": "ema stack"},
         "validation": {"agrees_with_trend": True, "phase": "continuation",
                        "pattern": "bull flag", "invalidation_level": 1.0985},
-        "critical": {"zones": [], "nearest_support": 1.0990, "nearest_resistance": 1.1020,
+        "critical": {"zones": [{"low": 1.0995, "high": 1.1005}], "nearest_support": 1.0990, "nearest_resistance": 1.1020,
                      "entry_trigger": "close above 1.1010"},
         "errors": [],
         "trace": [],
@@ -53,6 +53,23 @@ async def test_good_plan_kept(monkeypatch):
     ))
     assert out["decision"]["action"] == "BUY"
     assert out["decision"]["rr"] == pytest.approx(4.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changes", [
+    {"trend": {"bias": "bearish"}},
+    {"validation": {"agrees_with_trend": False}},
+    {"critical": {"zones": []}},
+    {"snapshots": {"m1": {"atr_pips": 0}}},
+])
+async def test_unconfirmed_entry_blocked(monkeypatch, changes):
+    monkeypatch.setattr(nodes, "structured", _fake_decision(DecisionOut(
+        action="BUY", confidence=90, entry=1.1, stop_loss=1.0995, take_profit=1.102)))
+    result = await nodes.decision_node(_state(**changes))
+    assert result["decision"]["action"] == "NO_TRADE"
+    assert result["decision"]["entry"] is None
+    assert result["decision"]["vetoes"]
+    assert result["advice"] == {}
 
 
 @pytest.mark.asyncio
@@ -176,7 +193,7 @@ def test_render_shows_scalp_section():
     assert "5) Scalping" in out
     assert "area m15/m30" in out
     assert "gerbang area ideal: <b>terbentuk</b>" in out
-    assert "RR <b>4.0</b>" in out
+    assert "rencana BELI:" not in out
     assert "scalp" in out.splitlines()[0]
 
 

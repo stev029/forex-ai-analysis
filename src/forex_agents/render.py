@@ -179,7 +179,6 @@ def _scalp_lines(scalp: dict, n: int = 5) -> list[str]:
     """Seksi Scalping: area potensial, gerbang area ideal, rencana entry."""
     area = scalp.get("area") or {}
     ideal = scalp.get("ideal") or {}
-    plan_ = scalp.get("plan") or {}
     checks = ideal.get("checks") or {}
     out = ["", f"<b>{n}) Scalping</b> (area m15/m30 → entry m1/m5)"]
     sup = (area.get("support") or {}).get("high")
@@ -201,15 +200,7 @@ def _scalp_lines(scalp: dict, n: int = 5) -> list[str]:
         f" | {'✓' if checks.get('wick_searah_area') else '✗'} wick searah"
         f" | {'✓' if checks.get('kelelahan') else '✗'} kelelahan"
     )
-    if plan_.get("entry"):
-        out.append(
-            f"   rencana {_t(SIDE_ID, plan_.get('side'))}: "
-            f"entry <code>{_p(plan_.get('entry'))}</code>  "
-            f"SL <code>{_p(plan_.get('stop_loss'))}</code>  "
-            f"TP <code>{_p(plan_.get('take_profit'))}</code>  RR <b>{plan_.get('rr')}</b>"
-        )
-    else:
-        out.append("   rencana: belum ada sisi yang sah")
+    # Entry hanya ditampilkan pada keputusan akhir yang lolos seluruh gerbang.
     return out
 
 
@@ -280,12 +271,6 @@ def render(final: dict) -> str:
     n = 5
     if scalp_shown:
         lines += _scalp_lines(scalp, n)
-        n += 1
-
-    adv = final.get("advice") or {}
-    adv_shown = bool(adv.get("ok"))
-    if adv_shown:
-        lines += _advice_lines(adv, n)
         n += 1
 
     auto = final.get("auto_tf") or {}
