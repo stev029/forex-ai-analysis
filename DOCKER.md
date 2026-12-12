@@ -7,10 +7,9 @@ Project ini sudah dilengkapi `Dockerfile` dan `docker-compose.yml` agar bisa dij
 1. **Salin dan sesuaikan konfigurasi env:**
    ```bash
    cp .env.example .env
-   # Edit .env sesuai API key LLM dan Telegram bot Anda
+   # Edit .env dan pastikan DATABASE_URL mengarah ke database serverless/eksternal (misal: Neon / Supabase)
    nano .env
    ```
-   *(Catatan: Jika menggunakan Docker Compose, pastikan `DATABASE_URL` mengarah ke service postgres, misal: `postgresql://postgres:password@postgres:5432/forex_agents`)*
 
 2. **Jalankan dengan Docker Compose:**
    ```bash

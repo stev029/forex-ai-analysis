@@ -15,6 +15,7 @@ from .autotf import is_auto
 from .indicators import snapshot
 from .llm import structured, used_model
 from .market import get_provider, last_price, pip_size
+from .news import INTERMARKET, intermarket_agent, macro_agent, parse_policy_rates, sentiment_agent
 from .market_hours import STALE_AFTER_S, market_state
 from .scalp import all_tfs, read as scalp_read
 from .schemas import CriticalOut, DecisionOut, TrendOut, ValidationOut
@@ -312,6 +313,61 @@ async def critical_node(state: AnalysisState) -> dict:
                 "errors": [f"area kritis: {exc}"]}
 
 
+async def news_node(state: AnalysisState) -> dict:
+    """Ketiga agent berita berjalan paralel; kegagalan mana pun hanya jadi error, tidak memblokir cascade."""
+    s = get_settings()
+    if not s.news_enabled:
+        return {"news": {}, "trace": ["news: nonaktif (NEWS_ENABLED=1 untuk mengaktifkan)"]}
+    symbol = state["symbol"]
+    errors: list[str] = []
+
+    async def _frames() -> tuple[dict, float | None]:
+        frames: dict[str, Any] = {}
+        vix: float | None = None
+        try:
+            provider = get_provider(s.market_provider)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"news provider: {exc}")
+            return frames, vix
+        wanted = [symbol, *INTERMARKET]
+        got = await asyncio.gather(
+            *(_fetch_df(provider, sym, "h1", 120) for sym in wanted),
+            return_exceptions=True,
+        )
+        for sym, res in zip(wanted, got, strict=True):
+            if isinstance(res, BaseException):
+                log.warning("news fetch %s gagal: %s", sym, res)
+                continue
+            frames[sym] = res
+        try:
+            vix_df = await _fetch_df(provider, "^VIX", "h1", 10)
+            vix = last_price(vix_df)
+        except Exception as exc:  # noqa: BLE001 - VIX best-effort
+            log.warning("VIX fetch gagal: %s", exc)
+        return frames, vix
+
+    frames, vix = await _frames()
+    rates = parse_policy_rates(s.policy_rates)
+    results = await asyncio.gather(
+        asyncio.to_thread(macro_agent, symbol, None, None, rates or None, s.news_calendar_url),
+        asyncio.to_thread(sentiment_agent, symbol, None, vix, None),
+        return_exceptions=True,
+    )
+    macro, sentiment = ({} if isinstance(r, BaseException) else r for r in results)
+    for r in results:
+        if isinstance(r, BaseException):
+            errors.append(f"news: {r}")
+    inter = intermarket_agent(symbol, frames)
+    news = {"macro": macro, "sentiment": sentiment, "intermarket": inter}
+    for sub in (macro, sentiment, inter):
+        errors.extend(sub.get("errors") or [])
+    trace = (
+        f"news: {len(macro.get('events') or [])} rilis berdampak tinggi, "
+        f"sentimen {sentiment.get('label') or '-'}, korelasi {inter.get('correlations') or {}}"
+    )
+    return {"news": news, "errors": errors, "trace": [trace]}
+
+
 async def decision_node(state: AnalysisState) -> dict:
     s = get_settings()
     if not state.get("snapshots"):
@@ -360,6 +416,18 @@ async def decision_node(state: AnalysisState) -> dict:
     except Exception as exc:  # noqa: BLE001 - saran tidak boleh mematikan keputusan
         log.warning("advice gagal untuk %s: %s", state["symbol"], exc)
 
+    news = state.get("news") or {}
+    news_block = ""
+    if news:
+        imminent = (news.get("macro") or {}).get("imminent") or []
+        news_block = (
+            "\nKonteks berita (deterministik; makro/sentimen/korelasi):\n"
+            f"{_fmt(news)}\n"
+            "Aturan: konteks berita hanya boleh menurunkan confidence atau menjadi alasan NO_TRADE; "
+            "tidak boleh membalik bias teknikal. "
+            + ("Ada rilis berdampak tinggi <30 menit lagi: action wajib NO_TRADE.\n" if imminent else "")
+        )
+
     prompt = (
         f"{_DECISION_SYS}{_LANG}\n\nSymbol: {state['symbol']}\n"
         f"Execution TF: {state['critical_tf']}\nPrice: {state.get('price')}\n"
@@ -367,7 +435,7 @@ async def decision_node(state: AnalysisState) -> dict:
         f"min_rr = {s.min_rr}\nmax_spread_pips = {s.max_spread_pips}\n"
         f"Trend:\n{_fmt(state.get('trend', {}))}\n"
         f"Validation:\n{_fmt(state.get('validation', {}))}\n"
-        f"Critical:\n{_fmt(state.get('critical', {}))}{scalp_block}{auto_block}{advice_block}{_mem(state)}"
+        f"Critical:\n{_fmt(state.get('critical', {}))}{scalp_block}{auto_block}{advice_block}{news_block}{_mem(state)}"
     )
     try:
         out: DecisionOut = await structured(prompt, DecisionOut,
@@ -411,6 +479,11 @@ async def decision_node(state: AnalysisState) -> dict:
             f"harga tertinggal {int(lag) // 60} menit padahal pasar buka "
             f"(batas {STALE_AFTER_S // 60} menit)"
         )
+
+    # Rilis berdampak tinggi yang imminent: gerbang keras, sama seperti stale price.
+    imminent_news = ((state.get("news") or {}).get("macro") or {}).get("imminent") or []
+    if out.action in ("BUY", "SELL") and imminent_news:
+        vetoes.append(f"rilis berdampak tinggi <30 mnt lagi: {', '.join(imminent_news)}")
 
     # Mode scalping: area ideal adalah gerbang keras, bukan saran.
     if state.get("mode") == "scalp" and out.action in ("BUY", "SELL"):

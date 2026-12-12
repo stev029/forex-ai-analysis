@@ -27,6 +27,7 @@ class AnalysisState(TypedDict, total=False):
     scalp: dict[str, Any]
     auto_tf: dict[str, Any]
     advice: dict[str, Any]
+    news: dict[str, Any]
 
     # agent outputs (one per stage)
     trend: dict[str, Any]

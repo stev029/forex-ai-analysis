@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     min_rr: float = Field(default=1.5, ge=0.5)
     max_spread_pips: float = 2.0
 
+    # Agent berita (macro/sentimen/korelasi). Mati secara default: tidak ada
+    # panggilan network tambahan dan perilaku cascade lama tidak berubah.
+    news_enabled: bool = False
+    news_calendar_url: str = ""  # kosong = default di news.py
+    policy_rates: str = ""  # override, mis. "USD:4.25,EUR:2.15"
+
     @property
     def allowed_user_ids(self) -> set[int]:
         out: set[int] = set()
